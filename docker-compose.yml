@@ -1,6 +1,26 @@
 version: '3.8'
 
 services:
+  # PostgreSQL database
+  postgres:
+    image: postgres:16-alpine
+    container_name: graphql-postgres
+    ports:
+      - "5432:5432"
+    environment:
+      - POSTGRES_USER=graphql
+      - POSTGRES_PASSWORD=graphql_password
+      - POSTGRES_DB=graphql_gateway
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U graphql"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - graphql-network
+
   # Redis cache
   redis:
     image: redis:7-alpine
@@ -30,11 +50,14 @@ services:
       - PORT=4001
       - NODE_ENV=production
       - LOG_LEVEL=info
-      - JWT_SECRET=${JWT_SECRET:-your-secret-key-change-in-production}
+      - DATABASE_URL=postgresql://graphql:graphql_password@postgres:5432/graphql_gateway
+      - JWT_SECRET=${JWT_SECRET:-your-secret-key-change-in-production-min-32-chars}
       - JWT_EXPIRES_IN=24h
       - REDIS_HOST=redis
       - REDIS_PORT=6379
     depends_on:
+      postgres:
+        condition: service_healthy
       redis:
         condition: service_healthy
     healthcheck:
@@ -59,11 +82,14 @@ services:
       - PORT=4002
       - NODE_ENV=production
       - LOG_LEVEL=info
-      - JWT_SECRET=${JWT_SECRET:-your-secret-key-change-in-production}
+      - DATABASE_URL=postgresql://graphql:graphql_password@postgres:5432/graphql_gateway
+      - JWT_SECRET=${JWT_SECRET:-your-secret-key-change-in-production-min-32-chars}
       - JWT_EXPIRES_IN=24h
       - REDIS_HOST=redis
       - REDIS_PORT=6379
     depends_on:
+      postgres:
+        condition: service_healthy
       redis:
         condition: service_healthy
     healthcheck:
@@ -88,9 +114,9 @@ services:
       - PORT=4000
       - NODE_ENV=production
       - LOG_LEVEL=info
-      - BACKEND_SERVICE_URL=http://backend:4001
-      - FRONTEND_SERVICE_URL=http://frontend:4002
-      - JWT_SECRET=${JWT_SECRET:-your-secret-key-change-in-production}
+      - BACKEND_SERVICE_URL=http://backend:4001/graphql
+      - FRONTEND_SERVICE_URL=http://frontend:4002/graphql
+      - JWT_SECRET=${JWT_SECRET:-your-secret-key-change-in-production-min-32-chars}
       - JWT_EXPIRES_IN=24h
       - REDIS_HOST=redis
       - REDIS_PORT=6379
@@ -149,6 +175,7 @@ services:
       - graphql-network
 
 volumes:
+  postgres_data:
   redis_data:
   prometheus_data:
   grafana_data:
